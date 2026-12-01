@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/pluto_ps1.gif" width="260" alt="ADALM-Pluto в стиле PS1">
+</p>
+
 # SDR-практика: ADALM-Pluto, GNU Radio, SoapySDR
 
 Приём и передача сигналов на ADALM-Pluto: от FM-приёмника в GNU Radio до полнодуплексного
