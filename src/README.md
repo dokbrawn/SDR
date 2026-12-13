@@ -1,14 +1,15 @@
 # Исходники
 
-В `src/` лежат две части проекта: консольный приёмопередатчик SoapySDR (`pluto_link`) и
-интерактивный приёмник реального времени на C++17 / Dear ImGui / ImPlot (`pluto_gui`).
+В `src/` лежат две части проекта: радиомодуль SoapySDR (`pluto_link`) и визуальный
+приёмник реального времени на C++17 / Dear ImGui / ImPlot (`pluto_gui`), разложенные по подпапкам.
 
 ```
 src/
 ├── README.md              этот файл
-├── main.c                 приёмопередатчик SoapySDR (CS16, 2 × ADALM-Pluto) → build/pluto_link
-├── gui_main.cpp           точка входа визуального приёмника → build/pluto_gui
+├── main.cpp               точка входа визуального приёмника → build/pluto_gui
 ├── app.h / app.cpp        окно SDL2 + OpenGL 3.3, тайминг кадров, цикл DSP и рендера
+├── sdr/
+│   └── main.c             приёмопередатчик SoapySDR (CS16, 2 × ADALM-Pluto) → build/pluto_link
 ├── dsp/
 │   ├── backend.h          параметры кадра (TTI=1920, SPS=10, Barker-13 + TIMUR), структуры обмена
 │   ├── sdr.cpp            генерация пакета, запуск pluto_link по FIFO и встроенный симулятор (--sim)
@@ -23,17 +24,19 @@ src/
 
 ---
 
-## 1. `pluto_gui` — визуальный приёмник и анализатор QPSK (занятия 12–14)
+## 1. `pluto_gui` — визуальный приёмник и анализатор QPSK
+
+Автономная симуляция без железа, автопоиск двух плат, смена ролей RX/TX и явное указание URI:
 
 ```bash
-./build/pluto_gui --sim                         # автономная симуляция без железа
-./build/pluto_gui                               # автопоиск двух ADALM-Pluto через SoapySDRUtil
-./build/pluto_gui --swap                        # поменять местами роли RX и TX плат
-./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5 # явно задать URI плат
+./build/pluto_gui --sim
+./build/pluto_gui
+./build/pluto_gui --swap
+./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5
 ```
 
-В режиме работы с железом `pluto_gui` сам запускает `pluto_link` рядом с собой (либо по пути из
-переменной окружения `PLUTO_MAIN`) и забирает поток отсчётов через FIFO.
+При работе с железом `pluto_gui` запускает `pluto_link` рядом с собой (либо по пути из
+переменной окружения `PLUTO_MAIN`) и читает поток отсчётов через FIFO.
 
 ### Экраны и горячие клавиши
 
@@ -49,11 +52,10 @@ src/
 
 ---
 
-## 2. `main.c` → `pluto_link` — приёмопередатчик SoapySDR
+## 2. `src/sdr/main.c` → `pluto_link` — приёмопередатчик SoapySDR
 
 Полнодуплексный приём/передача между двумя ADALM-Pluto через SoapySDR (`driver=plutosdr`,
-`direct=1`, формат CS16). Работает как самостоятельно из терминала, так и в качестве радиомодуля
-под управлением `pluto_gui`.
+`direct=1`, формат CS16). Работает как самостоятельно из терминала, так и под управлением `pluto_gui`.
 
 ```bash
 ./build/pluto_link <tx|rx> <uri> [gain_tx 0..89 | tx_file.pcm] [gain_rx 0..73]

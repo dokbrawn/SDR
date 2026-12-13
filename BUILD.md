@@ -15,8 +15,8 @@ git clone https://github.com/dokbrawn/SDR.git
 cd SDR
 ```
 
-Исходники Dear ImGui и ImPlot уже лежат в `thirdparty/imgui` и `thirdparty/implot` (без лишних
-примеров и внешних загрузок), поэтому графический интерфейс собирается полностью офлайн.
+Исходники Dear ImGui и ImPlot лежат в `thirdparty/imgui` и `thirdparty/implot`, поэтому
+графический интерфейс собирается полностью офлайн.
 
 ---
 
@@ -65,11 +65,11 @@ cmake -S SoapyPlutoSDR -B SoapyPlutoSDR/build && cmake --build SoapyPlutoSDR/bui
 sudo cmake --install SoapyPlutoSDR/build && sudo ldconfig
 ```
 
-Проверка драйвера:
+Проверка драйвера (`plutosdr` в списке модулей и URI плат по USB):
 
 ```bash
-SoapySDRUtil --info          # должен быть модуль plutosdr
-SoapySDRUtil --find          # должен перечислить Pluto с uri=usb:...
+SoapySDRUtil --info
+SoapySDRUtil --find
 ```
 
 ## 3. Сборка проекта и автотесты
@@ -82,21 +82,23 @@ ctest --test-dir build --output-on-failure
 ```
 
 Цели сборки в `build/`:
-- `build/pluto_gui` — визуальный приёмник QPSK на Dear ImGui + ImPlot (собирается при наличии SDL2 и OpenGL);
-- `build/pluto_link` — консольный приёмопередатчик SoapySDR (собирается при наличии SoapySDR);
+- `build/pluto_gui` — визуальный приёмник QPSK на Dear ImGui + ImPlot (при наличии SDL2 и OpenGL);
+- `build/pluto_link` — консольный приёмопередатчик SoapySDR (при наличии SoapySDR);
 - `build/test_sync` — набор автотестов DSP-тракта (собирается всегда, железо не требует).
 
 Каталог `build/` и `.pcm`-записи перечислены в `.gitignore` и в git не коммитятся.
 
 ## 4. Запуск
 
-### Вариант А — визуальный интерфейс `pluto_gui` (занятия 12–14)
+### Вариант А — визуальный интерфейс `pluto_gui`
+
+Режимы: автономная симуляция (`--sim`), автопоиск двух плат, смена ролей RX/TX (`--swap`) и явные URI:
 
 ```bash
-./build/pluto_gui --sim                         # автономная симуляция (+3155 Гц CFO, DC, шум)
-./build/pluto_gui                               # автопоиск двух плат Pluto через SoapySDRUtil
-./build/pluto_gui --swap                        # поменять местами RX и TX платы
-./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5 # явно указать URI
+./build/pluto_gui --sim
+./build/pluto_gui
+./build/pluto_gui --swap
+./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5
 ```
 
 `pluto_gui` ищет `pluto_link` в одном каталоге с собой (или по пути в `PLUTO_MAIN`).
@@ -104,9 +106,11 @@ ctest --test-dir build --output-on-failure
 
 ### Вариант Б — консольный запуск `pluto_link` (два терминала)
 
+Плата `rx` слушает 800 МГц и пишет `rx_from_800.pcm`; плата `tx` передаёт `tx_name.pcm` на 800 МГц:
+
 ```bash
-./build/pluto_link rx usb:3.4.5 40 40   # слушает 800 МГц → rx_from_800.pcm
-./build/pluto_link tx usb:3.5.5 60 40   # передаёт tx_name.pcm на 800 МГц → rx_from_840.pcm
+./build/pluto_link rx usb:3.4.5 40 40
+./build/pluto_link tx usb:3.5.5 60 40
 ```
 
 ## 5. Типовые ошибки

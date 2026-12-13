@@ -23,7 +23,7 @@ if(PKG_CONFIG_FOUND)
 endif()
 
 if(SOAPY_PC_FOUND)
-  add_executable(pluto_link src/main.c)
+  add_executable(pluto_link src/sdr/main.c)
   target_include_directories(pluto_link PRIVATE ${SOAPY_PC_INCLUDE_DIRS})
   target_link_directories(pluto_link PRIVATE ${SOAPY_PC_LIBRARY_DIRS})
   target_link_libraries(pluto_link PRIVATE ${SOAPY_PC_LIBRARIES} m)
@@ -31,7 +31,7 @@ if(SOAPY_PC_FOUND)
 else()
   find_package(SoapySDR CONFIG QUIET)
   if(SoapySDR_FOUND)
-    add_executable(pluto_link src/main.c)
+    add_executable(pluto_link src/sdr/main.c)
     target_include_directories(pluto_link PRIVATE ${SoapySDR_INCLUDE_DIRS})
     target_link_directories(pluto_link PRIVATE ${SoapySDR_LIBRARY_DIRS})
     target_link_libraries(pluto_link PRIVATE ${SoapySDR_LIBRARIES} m)
@@ -59,7 +59,7 @@ if(SDL2_FOUND AND OpenGL_FOUND)
   target_compile_options(imgui_implot PRIVATE -fPIC)
 
   add_executable(pluto_gui
-    src/gui_main.cpp
+    src/main.cpp
     src/app.cpp
     src/ui/ui_widgets.cpp
     src/ui/ui_scenes.cpp)
