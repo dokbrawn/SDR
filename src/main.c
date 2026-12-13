@@ -34,7 +34,13 @@ int main(int argc, char *argv[])
     }
     double gain_tx = 40.0;
     double gain_rx = 30.0;
-    if (argc >= 4) gain_tx = atof(argv[3]);
+    const char *custom_in = NULL;
+    if (argc >= 4) {
+        char *endp = NULL;
+        double v = strtod(argv[3], &endp);
+        if (endp && *endp == '\0') gain_tx = v;
+        else custom_in = argv[3];
+    }
     if (argc >= 5) gain_rx = atof(argv[4]);
     if (gain_tx < 0.0) gain_tx = 0.0;
     if (gain_tx > 89.0) gain_tx = 89.0;
@@ -42,7 +48,7 @@ int main(int argc, char *argv[])
     if (gain_rx > 73.0) gain_rx = 73.0;
     double tx_freq, rx_freq;
     const char *out_file;
-    const char *in_file = "tx_name.pcm";
+    const char *in_file = custom_in ? custom_in : "tx_name.pcm";
     if (is_tx_mode) { tx_freq = 800e6; rx_freq = 840e6; out_file = "rx_from_840.pcm"; }
     else { tx_freq = 840e6; rx_freq = 800e6; out_file = "rx_from_800.pcm"; }
     printf("[MODE %s] TX=%.0f MHz | RX=%.0f MHz | gain_tx=%.1f gain_rx=%.1f\n",
@@ -77,19 +83,24 @@ int main(int argc, char *argv[])
     printf("[%s] Device opened.\n", uri);
     size_t channels[] = {0};
     if (is_tx_mode) {
-        SoapySDRDevice_setSampleRate(sdr, SOAPY_SDR_TX, 0, sample_rate);
-        SoapySDRDevice_setFrequency(sdr, SOAPY_SDR_TX, 0, tx_freq, NULL);
-        SoapySDRDevice_setBandwidth(sdr, SOAPY_SDR_TX, 0, bandwidth);
-        SoapySDRDevice_setGain(sdr, SOAPY_SDR_TX, 0, gain_tx);
+        if (SoapySDRDevice_setSampleRate(sdr, SOAPY_SDR_TX, 0, sample_rate) != 0 ||
+            SoapySDRDevice_setFrequency(sdr, SOAPY_SDR_TX, 0, tx_freq, NULL) != 0 ||
+            SoapySDRDevice_setBandwidth(sdr, SOAPY_SDR_TX, 0, bandwidth) != 0 ||
+            SoapySDRDevice_setGain(sdr, SOAPY_SDR_TX, 0, gain_tx) != 0) {
+            printf("TX config fail: %s\n", SoapySDRDevice_lastError()); goto cleanup;
+        }
         txStream = SoapySDRDevice_setupStream(sdr, SOAPY_SDR_TX, SOAPY_SDR_CS16, channels, 1, NULL);
         if (!txStream) { printf("setupStream TX fail: %s\n", SoapySDRDevice_lastError()); goto cleanup; }
     } else {
         SoapySDRDevice_setGain(sdr, SOAPY_SDR_TX, 0, 0.0);
     }
-    SoapySDRDevice_setSampleRate(sdr, SOAPY_SDR_RX, 0, sample_rate);
-    SoapySDRDevice_setFrequency(sdr, SOAPY_SDR_RX, 0, rx_freq, NULL);
-    SoapySDRDevice_setBandwidth(sdr, SOAPY_SDR_RX, 0, bandwidth);
-    SoapySDRDevice_setGain(sdr, SOAPY_SDR_RX, 0, gain_rx);
+    SoapySDRDevice_setGainMode(sdr, SOAPY_SDR_RX, 0, 0);
+    if (SoapySDRDevice_setSampleRate(sdr, SOAPY_SDR_RX, 0, sample_rate) != 0 ||
+        SoapySDRDevice_setFrequency(sdr, SOAPY_SDR_RX, 0, rx_freq, NULL) != 0 ||
+        SoapySDRDevice_setBandwidth(sdr, SOAPY_SDR_RX, 0, bandwidth) != 0 ||
+        SoapySDRDevice_setGain(sdr, SOAPY_SDR_RX, 0, gain_rx) != 0) {
+        printf("RX config fail: %s\n", SoapySDRDevice_lastError()); goto cleanup;
+    }
     rxStream = SoapySDRDevice_setupStream(sdr, SOAPY_SDR_RX, SOAPY_SDR_CS16, channels, 1, NULL);
     if (!rxStream) { printf("setupStream RX fail: %s\n", SoapySDRDevice_lastError()); goto cleanup; }
     printf("TTI: %d samples per read/write\n", TTI_SAMPLES);
@@ -103,6 +114,7 @@ int main(int argc, char *argv[])
         fseek(f_in, 0, SEEK_END);
         long f_size = ftell(f_in);
         rewind(f_in);
+        if (f_size <= 0) { printf("ERROR: '%s' is empty or unreadable\n", in_file); fclose(f_in); goto cleanup; }
         size_t n_int16 = (size_t)f_size / sizeof(int16_t);
         n_int16 -= n_int16 % 2;
         if (n_int16 == 0) { printf("ERROR: '%s' is empty\n", in_file); fclose(f_in); goto cleanup; }

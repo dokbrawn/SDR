@@ -1,200 +1,120 @@
 # Установка и сборка
 
 Проверено на: Fedora Bazzite (host) + контейнер distrobox `sdr-build`,
-2 × ADALM-Pluto по USB. Ниже — весь путь от пустой машины до графика IQ.
+2 × ADALM-Pluto по USB. Ниже — весь путь от пустой машины до запуска `pluto_link` и `pluto_gui`.
 
-> Если повторяете на другой машине: сначала раздел 1, потом 2, потом 3.
-> Всё, что ставится через `sudo make install`, я ставлю **внутри контейнера**,
+> Всё, что ставится через `sudo make install`, ставится **внутри контейнера**,
 > чтобы не засорять host-систему (Bazzite — immutable, `/usr` read-only).
 
 ---
 
-## 0. Содержимое репозитория
+## 0. Клонирование репозитория
 
 ```bash
 git clone https://github.com/dokbrawn/SDR.git
 cd SDR
 ```
 
-Минимальный пример работы с Pluto через SoapySDR лежит в репозитории обычным файлом:
-[`examples/soapy_pluto_sdr_timestamp.c`](examples/soapy_pluto_sdr_timestamp.c)
-(источник — репозиторий курса `fzybot/sdrLessons`, коммит `6fcf285`). Мой код его не
-собирает: это справочный пример занятия 3, разбор — в
-[отчёте](reports/lesson-03-soapy-libiio/README.md).
+Исходники Dear ImGui и ImPlot уже лежат в `thirdparty/imgui` и `thirdparty/implot` (без лишних
+примеров и внешних загрузок), поэтому графический интерфейс собирается полностью офлайн.
 
 ---
 
 ## 1. Системные пакеты
 
+Для Ubuntu/Debian внутри контейнера:
+
 ```bash
 sudo apt-get install -y cmake g++ gcc pkg-config git \
+    libsdl2-dev libgl1-mesa-dev \
     python3-pip python3-setuptools python3-dev python3-numpy python3-matplotlib swig \
     libusb-1.0-0-dev libaio-dev libxml2 libxml2-dev bison flex libcdk5-dev \
     libavahi-common-dev libavahi-client-dev
 ```
 
-Для GNU Radio Companion (занятия 1–2) дополнительно `gnuradio` и `gr-osmosdr`/модуль PlutoSDR;
-на Bazzite ставил через пакетный менеджер дистрибутива.
+Для Fedora внутри контейнера `sdr-build`:
+
+```bash
+sudo dnf install -y cmake gcc gcc-c++ pkgconf-pkg-config git \
+    SDL2-devel mesa-libGL-devel \
+    python3-numpy python3-matplotlib swig \
+    libusb1-devel libaio-devel libxml2-devel bison flex avahi-devel
+```
 
 ## 2. Библиотеки для Pluto (сборка из исходников)
 
 Порядок важен: SoapySDR → libiio → libad9361-iio → SoapyPlutoSDR.
-Ветки — те, на которых работает таймстемпинг (см. `.gitmodules` сабмодуля sdrLessons).
 
 ```bash
 mkdir -p ~/build && cd ~/build
 
-# --- SoapySDR 0.8.1 ---
 git clone --branch soapy-sdr-0.8.1 https://github.com/TelecomDep/SoapySDR.git
 cmake -S SoapySDR -B SoapySDR/build && cmake --build SoapySDR/build -j"$(nproc)"
 sudo cmake --install SoapySDR/build && sudo ldconfig
 
-# --- libiio v0.24 ---
 git clone --branch v0.24 https://github.com/TelecomDep/libiio.git
 cmake -S libiio -B libiio/build && cmake --build libiio/build -j"$(nproc)"
 sudo cmake --install libiio/build && sudo ldconfig
 
-# --- libad9361-iio v0.3 ---
 git clone --branch v0.3 https://github.com/TelecomDep/libad9361-iio.git
 cmake -S libad9361-iio -B libad9361-iio/build && cmake --build libad9361-iio/build -j"$(nproc)"
 sudo cmake --install libad9361-iio/build && sudo ldconfig
 
-# --- SoapyPlutoSDR (ветка с таймстемпами) ---
 git clone --branch sdr_gadget_timestamping https://github.com/TelecomDep/SoapyPlutoSDR.git
 cmake -S SoapyPlutoSDR -B SoapyPlutoSDR/build && cmake --build SoapyPlutoSDR/build -j"$(nproc)"
 sudo cmake --install SoapyPlutoSDR/build && sudo ldconfig
 ```
 
-Список библиотек и веток взят из материалов курса (репозиторий `fzybot/sdrLessons`:
-файл `thirdparty/README.md` и `ansible_install.yml` с `./install.sh`).
-
-### Проверка, что драйвер встал
+Проверка драйвера:
 
 ```bash
 SoapySDRUtil --info          # должен быть модуль plutosdr
 SoapySDRUtil --find          # должен перечислить Pluto с uri=usb:...
 ```
 
-Пример вывода с двумя платами:
-
-```
-Found device 0
-  device = PlutoSDR
-  driver = plutosdr
-  label = PlutoSDR #0 usb:3.4.5
-  uri = usb:3.4.5
-Found device 1
-  device = PlutoSDR
-  driver = plutosdr
-  label = PlutoSDR #1 usb:3.5.5
-  uri = usb:3.5.5
-```
-
-URI **меняется после переподключения** — перед каждым запуском сверяйтесь с `--find`.
-
-## 3. Сборка проекта
-
-Для окна приёмника нужны SDL2, OpenGL и две библиотеки, подключённые как сабмодули:
-Dear ImGui и ImPlot.
-
-```bash
-sudo apt-get install -y libsdl2-dev libgl-dev libsoapysdr-dev
-git submodule update --init --recursive
-```
-
-Если сабмодулей `imgui` и `implot` в клоне ещё нет (первое добавление):
-
-```bash
-git submodule add https://github.com/ocornut/imgui.git thirdparty/imgui
-git submodule add https://github.com/epezent/implot.git thirdparty/implot
-git commit -m "Add imgui and implot submodules"
-```
-
-Проверено с ImGui 1.92 (23.11.2026) и ImPlot от 25.10.2026.
+## 3. Сборка проекта и автотесты
 
 ```bash
 cd SDR
 cmake -S . -B build
 cmake --build build -j"$(nproc)"
-ctest --test-dir build
+ctest --test-dir build --output-on-failure
 ```
 
-Что получается в `build/`:
+Цели сборки в `build/`:
+- `build/pluto_gui` — визуальный приёмник QPSK на Dear ImGui + ImPlot (собирается при наличии SDL2 и OpenGL);
+- `build/pluto_link` — консольный приёмопередатчик SoapySDR (собирается при наличии SoapySDR);
+- `build/test_sync` — набор автотестов DSP-тракта (собирается всегда, железо не требует).
 
-| Файл | Что это |
-|---|---|
-| `pluto_link` | запись IQ с одной платы, режимы `rx` и `tx` |
-| `pluto_gui` | окно приёмника |
-| `main` | ссылка на `pluto_link`: `pluto_gui` ищет `main` рядом с собой (или в переменной `PLUTO_MAIN`) |
-| `dsp_tests` | тесты приёмника |
-
-Только запись IQ без окна: `cmake -S . -B build -DBUILD_GUI=OFF`.
-
-Каталог `build/` в git **не коммитится** (он в `.gitignore`).
-
-Без CMake:
-
-```bash
-gcc src/main.c -o build/pluto_link $(pkg-config --cflags --libs SoapySDR) -lm
-```
-
-### Требования
-
-CMake 3.16, C11, C++17. SoapySDR (`find_package`, запасной путь — `pkg-config`), для окна
-ещё SDL2, OpenGL, ImGui, ImPlot.
+Каталог `build/` и `.pcm`-записи перечислены в `.gitignore` и в git не коммитятся.
 
 ## 4. Запуск
 
-### Окно приёмника
+### Вариант А — визуальный интерфейс `pluto_gui` (занятия 12–14)
 
 ```bash
-./build/pluto_gui --sim
-./build/pluto_gui
-./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5
-./build/pluto_gui --swap
+./build/pluto_gui --sim                         # автономная симуляция (+3155 Гц CFO, DC, шум)
+./build/pluto_gui                               # автопоиск двух плат Pluto через SoapySDRUtil
+./build/pluto_gui --swap                        # поменять местами RX и TX платы
+./build/pluto_gui --rx usb:3.4.5 --tx usb:3.5.5 # явно указать URI
 ```
 
-Без аргументов плата ищется через `SoapySDRUtil --find`. `--swap` меняет платы местами.
-Усиление приёма и передачи меняется в панели настроек (шестерёнка или клавиша `S`).
-Клавиши: `Пробел` пауза, `1`–`5` вкладки, `Esc` закрыть панель.
+`pluto_gui` ищет `pluto_link` в одном каталоге с собой (или по пути в `PLUTO_MAIN`).
+Горячие клавиши: `0..5` — переключение экранов, `Space` — пауза, `S` — панель `config`.
 
-### Запись IQ вручную
-
-Два терминала, по одному на плату:
+### Вариант Б — консольный запуск `pluto_link` (два терминала)
 
 ```bash
-./build/pluto_link rx usb:3.4.5 [gain_tx] [gain_rx]
-./build/pluto_link tx usb:3.5.5 [gain_tx] [gain_rx]
+./build/pluto_link rx usb:3.4.5 40 40   # слушает 800 МГц → rx_from_800.pcm
+./build/pluto_link tx usb:3.5.5 60 40   # передаёт tx_name.pcm на 800 МГц → rx_from_840.pcm
 ```
 
-Плата `rx` слушает 800 МГц и пишет `rx_from_800.pcm`. Плата `tx` передаёт на 800 МГц, слушает
-840 МГц и пишет `rx_from_840.pcm`. Режим `tx` читает кадр из `tx_name.pcm` в текущей папке.
-Усиление: передача 0–89 дБ (по умолчанию 40), приём 0–73 дБ (по умолчанию 30).
-
-Остановка — `Ctrl+C`: потоки закрываются, запись сохраняется. Каждые 125 буферов печатается
-RMS, пик и доля клиппинга. Пик близко к 2048 значит, что приёмник перегружен и усиление надо снизить.
-
-## 5. Обработка записи
-
-```bash
-python3 -m pip install --user numpy matplotlib
-
-python3 scripts/plot_iq.py rx_from_800.pcm                  # окно 100 000 отсчётов из середины
-python3 scripts/plot_iq.py rx_from_800.pcm --window 20000 --offset 0
-python3 scripts/plot_iq.py rx_from_800.pcm --save reports/assets/iq_rx800.png
-```
-
-Формат `.pcm`: сырые int16, чередование I,Q (little-endian), Fs = 1 МГц.
-Один отсчёт = 4 байта, т.е. 81 264 640 отсчётов ≈ 325 МБ — такие файлы в git не кладём.
-
-## 6. Типовые ошибки
+## 5. Типовые ошибки
 
 | Симптом | Причина | Что делать |
 |---|---|---|
 | `Unable to claim interface ... Device or resource busy` | прошлый процесс не отпустил USB | `pkill -9 -f pluto_link`, подождать 2–3 с, снова `--find` |
-| `no device context found` | URI устарел после переподключения | взять актуальный URI из `SoapySDRUtil --find` |
-| `timestamp_every only currently supported with direct mode` | таймстемпы работают только в direct mode | в аргументы устройства добавить `direct=1` |
-| `'sqrt' was not declared` / undefined reference to `sqrt` | не подключена math | `#include <math.h>` и `-lm` при линковке |
-| `SoapySDRUtil --find` не видит плату | нет прав на USB / не собран SoapyPlutoSDR | пересобрать шаг 2, проверить `lsusb`, при необходимости udev-правила |
-| график на 81 млн отсчётов «висит» | matplotlib рисует всё подряд | `plot_iq.py` читает через `numpy.fromfile` и рисует только окно |
-| CMake: `Could not find a package configuration file provided by "SoapySDR"` | SoapySDR не установлен / не в `CMAKE_PREFIX_PATH` | `sudo ldconfig`, при нужде `-DCMAKE_PREFIX_PATH=/usr/local` |
+| `no device context found` | URI изменился после переподключения | взять актуальный URI из `SoapySDRUtil --find` |
+| Сигнал пропадает от руки между платами, плохо декодируется при дефолтном `tx_gain = 30 дБ` | `30 дБ` на шкале Pluto `0..89` — это `-59 дБ` ослабления (~`-52 dBm`); плюс расстройка антенн на 800 МГц | поднять `gain TX` в панели `config` (`S`) до `55–65 дБ`, держать пик `АЦП` в пределах `400–1200 / 2048`, поставить антенны параллельно и скрутить неиспользуемые вторые антенны |
+| Созвездие превращается в квадрат, синхронизация срывается | перегрузка 12-битного АЦП (`≥ 2040 / 2048`) | снизить `gain TX` или `gain RX`, чтобы индикатор `клип` погас |
+| CMake не собирает `pluto_gui` | в системе/контейнере нет заголовков `SDL2` или `OpenGL` | поставить `libsdl2-dev libgl1-mesa-dev` (или `SDL2-devel mesa-libGL-devel`) и переконфигурировать `cmake -S . -B build` |
